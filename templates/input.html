@@ -1,0 +1,164 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Pollution Model Input</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <!-- We need to include Leaflet CSS and JS ourselves now -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+
+    <style>
+        body { font-family: sans-serif; margin: 0; }
+        .container { display: flex; height: 100vh; }
+        #form-panel { width: 450px; padding: 20px; overflow-y: auto; border-right: 1px solid #ccc; }
+        #map-container { flex-grow: 1; }
+        .station-item { display: flex; justify-content: space-between; align-items: center; padding: 5px; border-bottom: 1px solid #eee; }
+        .station-item button { background-color: #ffdddd; border: 1px solid #ffaaaa; cursor: pointer; }
+        h1, h2, h3 { margin-top: 0; }
+        #generate-btn:disabled { background-color: #ccc; cursor: not-allowed; }
+        .manual-add-section { background-color: #f7f7f7; padding: 15px; border-radius: 5px; margin-top: 20px; }
+        .manual-add-section input { width: calc(50% - 10px); margin-bottom: 5px;}
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <div id="form-panel">
+        <h1>Pollution Model</h1>
+        <form action="/generate" method="post" id="data-form">
+            <h2>1. Wind Conditions</h2>
+            <label for="wind_speed">Wind Speed (km/h):</label>
+            <input type="number" id="wind_speed" name="wind_speed" value="10" required>
+            <br><br>
+            <label for="wind_direction">Wind Direction (degrees):</label>
+            <input type="number" id="wind_direction" name="wind_direction" value="270" required>
+
+            <h2>2. AQI Stations</h2>
+            <p>Click on the map to add a station, or enter details manually below. You need at least 3 stations.</p>
+            <div id="station-list">
+                <!-- Station list will be populated here -->
+            </div>
+
+            <div class="manual-add-section">
+                <h3>Add Station Manually</h3>
+                <input type="text" id="manual_name" placeholder="Station Name">
+                <input type="number" id="manual_aqi" placeholder="AQI Value"><br>
+                <input type="number" id="manual_lat" placeholder="Latitude" step="any">
+                <input type="number" id="manual_lon" placeholder="Longitude" step="any"><br>
+                <button type="button" id="manual-add-btn">Add Manual Station</button>
+            </div>
+
+            <br><br>
+            <hr>
+
+            <button type="submit" id="generate-btn" disabled>Generate Pollution Map</button>
+        </form>
+    </div>
+
+    <div id="map-container">
+        <!-- The map will be initialized here by our script -->
+    </div>
+</div>
+
+<script>
+    document.addEventListener('DOMContentLoaded', function() {
+        // --- MAP INITIALIZATION ---
+        const map = L.map('map-container').setView([20.5937, 78.9629], 5);
+        L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
+            attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
+        }).addTo(map);
+
+        // --- DOM ELEMENTS ---
+        const stationListDiv = document.getElementById('station-list');
+        const generateButton = document.getElementById('generate-btn');
+        const form = document.getElementById('data-form');
+        const manualAddBtn = document.getElementById('manual-add-btn');
+
+        // --- STATE MANAGEMENT ---
+        let stations = [];
+        let stationMarkers = [];
+
+        // --- FUNCTIONS ---
+        function addStation(lat, lon, aqi, name) {
+            const newStation = { lat, lon, aqi, name };
+            stations.push(newStation);
+
+            const marker = L.marker([lat, lon]).addTo(map)
+                .bindPopup(`<b>${name}</b><br>AQI: ${aqi}`).openPopup();
+            stationMarkers.push(marker);
+
+            renderStationList();
+        }
+
+        function renderStationList() {
+            stationListDiv.innerHTML = '';
+            form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
+
+            stations.forEach((station, index) => {
+                const item = document.createElement('div');
+                item.className = 'station-item';
+                item.innerHTML = `
+                    <span><b>${station.name}:</b> AQI ${station.aqi}</span>
+                    <button type="button" data-index="${index}">Remove</button>
+                `;
+                stationListDiv.appendChild(item);
+
+                ['lat', 'lon', 'aqi', 'name'].forEach(key => {
+                    const input = document.createElement('input');
+                    input.type = 'hidden';
+                    input.name = `station_${key}[]`;
+                    input.value = station[key];
+                    form.appendChild(input);
+                });
+            });
+
+            stationListDiv.querySelectorAll('.station-item button').forEach(button => {
+                button.addEventListener('click', function() {
+                    const indexToRemove = parseInt(this.getAttribute('data-index'));
+                    stations.splice(indexToRemove, 1);
+                    map.removeLayer(stationMarkers[indexToRemove]);
+                    stationMarkers.splice(indexToRemove, 1);
+                    renderStationList();
+                });
+            });
+
+            generateButton.disabled = stations.length < 3;
+        }
+
+        // --- EVENT LISTENERS ---
+        map.on('click', function(e) {
+            const aqi = prompt("Please enter the AQI value:", "150");
+            if (aqi && !isNaN(aqi) && aqi > 0) {
+                const name = prompt("Enter a name for this station:", `Station ${stations.length + 1}`);
+                if (name) {
+                    addStation(e.latlng.lat, e.latlng.lng, parseInt(aqi), name);
+                }
+            } else if (aqi !== null) {
+                alert("Invalid AQI value.");
+            }
+        });
+
+        manualAddBtn.addEventListener('click', function() {
+            const lat = parseFloat(document.getElementById('manual_lat').value);
+            const lon = parseFloat(document.getElementById('manual_lon').value);
+            const aqi = parseInt(document.getElementById('manual_aqi').value);
+            const name = document.getElementById('manual_name').value;
+
+            if (name && !isNaN(lat) && !isNaN(lon) && !isNaN(aqi) && aqi > 0) {
+                addStation(lat, lon, aqi, name);
+                ['manual_lat', 'manual_lon', 'manual_aqi', 'manual_name'].forEach(id => document.getElementById(id).value = '');
+            } else {
+                alert("Please fill in all manual entry fields with valid data.");
+            }
+        });
+
+        // --- INITIAL RENDER ---
+        renderStationList();
+        console.log("Map interactivity initialized directly via Leaflet.");
+    });
+</script>
+
+</body>
+</html>

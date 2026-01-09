@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Manual Pollution Modeler</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
+    <style>
+        body { font-family: sans-serif; display: flex; height: 100vh; margin: 0; }
+        #controls { width: 300px; padding: 10px; overflow-y: auto; border-right: 1px solid #ccc; }
+        #map-container { flex-grow: 1; position: relative; }
+        #map-display { position: absolute; top: 0; bottom: 0; width: 100%; }
+        .station-entry { margin-bottom: 5px; }
+        h2, h3 { margin-top: 0; }
+    </style>
+</head>
+<body>
+
+<div id="controls">
+    <h2>Pollution Modeler</h2>
+
+    <h3>1. Set Wind Conditions</h3>
+    <label for="wind-speed">Wind Speed (km/h):</label><br>
+    <input type="number" id="wind-speed" value="10"><br><br>
+
+    <label for="wind-direction">Wind Direction (degrees, 0-360):</label><br>
+    <input type="number" id="wind-direction" value="270"><br><br>
+
+    <h3>2. Add AQI Stations</h3>
+    <p>Click on the map to select a location, then enter the AQI value and click "Add Station".</p>
+
+    <label for="station-lat">Latitude:</label><br>
+    <input type="text" id="station-lat" readonly><br>
+
+    <label for="station-lon">Longitude:</label><br>
+    <input type="text" id="station-lon" readonly><br>
+
+    <label for="station-aqi">AQI Value:</label><br>
+    <input type="number" id="station-aqi" value="150"><br><br>
+
+    <button id="add-station">Add Station</button>
+
+    <h3>3. Added Stations</h3>
+    <div id="station-list"></div>
+
+    <h3>4. Generate Map</h3>
+    <button id="generate-map">Generate Pollution Map</button>
+</div>
+
+<div id="map-container">
+    <div id="map-display">
+        {{ map_html|safe }}
+    </div>
+</div>
+
+<script>
+    var map_name = "{{ map_name }}";
+    var map = window[map_name];
+    var stations = [];
+    var tempMarker;
+
+    // 1. Handle map clicks to select location
+    map.on('click', function(e) {
+        $('#station-lat').val(e.latlng.lat.toFixed(5));
+        $('#station-lon').val(e.latlng.lng.toFixed(5));
+
+        // Add a temporary marker to show selection
+        if (tempMarker) {
+            map.removeLayer(tempMarker);
+        }
+        tempMarker = L.marker(e.latlng).addTo(map);
+    });
+
+    // 2. Handle "Add Station" button click
+    $('#add-station').on('click', function() {
+        var lat = parseFloat($('#station-lat').val());
+        var lon = parseFloat($('#station-lon').val());
+        var aqi = parseInt($('#station-aqi').val());
+
+        if (isNaN(lat) || isNaN(lon)) {
+            alert("Please select a location on the map first.");
+            return;
+        }
+
+        // Add station to our list
+        stations.push({ lat: lat, lon: lon, aqi: aqi });
+
+        // Update the display list
+        var stationListHtml = stations.map(function(s, i) {
+            return `<div class="station-entry"><b>Station ${i+1}:</b> AQI ${s.aqi} at (${s.lat}, ${s.lon})</div>`;
+        }).join('');
+        $('#station-list').html(stationListHtml);
+
+        // Make the temporary marker permanent
+        if (tempMarker) {
+            L.marker([lat, lon], { icon: L.divIcon({ className: 'permanent-marker', html: '<b>' + aqi + '</b>' }) }).addTo(map);
+            map.removeLayer(tempMarker);
+            tempMarker = null;
+        }
+
+        // Clear inputs
+        $('#station-lat').val('');
+        $('#station-lon').val('');
+    });
+
+    // 3. Handle "Generate Map" button click
+    $('#generate-map').on('click', function() {
+        var payload = {
+            stations: stations,
+            windSpeed: $('#wind-speed').val(),
+            windDirection: $('#wind-direction').val()
+        };
+
+        $.ajax({
+            url: '/generate',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify(payload),
+            success: function(response) {
+                // Replace the map with the newly generated one
+                $('#map-display').html(response);
+            },
+            error: function() {
+                alert("Error generating map.");
+            }
+        });
+    });
+</script>
+
+</body>
+</html>
