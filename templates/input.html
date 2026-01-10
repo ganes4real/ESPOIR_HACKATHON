@@ -5,41 +5,85 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
-    <!-- We need to include Leaflet CSS and JS ourselves now -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.7.1/dist/leaflet.css" />
     <script src="https://unpkg.com/leaflet@1.7.1/dist/leaflet.js"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/5.15.4/css/all.min.css">
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600&display=swap" rel="stylesheet">
 
     <style>
-        body { font-family: sans-serif; margin: 0; }
+        :root {
+            --background-color: #2c2c2c;
+            --panel-color: #383838;
+            --text-color: #f0f0f0;
+            --primary-purple: #8a2be2;
+            --purple-hover: #9932cc;
+            --input-background: #4a4a4a;
+            --border-color: #555;
+        }
+        body {
+            font-family: 'Open Sans', sans-serif;
+            margin: 0;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            font-size: 16px;
+        }
         .container { display: flex; height: 100vh; }
-        #form-panel { width: 450px; padding: 20px; overflow-y: auto; border-right: 1px solid #ccc; }
+        #form-panel { width: 450px; padding: 20px; overflow-y: auto; background-color: var(--panel-color); border-right: 1px solid var(--border-color); }
         #map-container { flex-grow: 1; }
-        .station-item { display: flex; justify-content: space-between; align-items: center; padding: 5px; border-bottom: 1px solid #eee; }
-        .station-item button { background-color: #ffdddd; border: 1px solid #ffaaaa; cursor: pointer; }
-        h1, h2, h3 { margin-top: 0; }
-        #generate-btn:disabled { background-color: #ccc; cursor: not-allowed; }
-        .manual-add-section { background-color: #f7f7f7; padding: 15px; border-radius: 5px; margin-top: 20px; }
-        .manual-add-section input { width: calc(50% - 10px); margin-bottom: 5px;}
+        .leaflet-tile-pane { filter: brightness(0.6) invert(1) contrast(3) hue-rotate(200deg) saturate(0.3) brightness(0.7); }
+        .station-item { display: flex; justify-content: space-between; align-items: center; padding: 8px; border-bottom: 1px solid var(--border-color); }
+        h1, h2, h3 { margin-top: 0; font-weight: 600; }
+        h1 { font-size: 2em; }
+        h2 { font-size: 1.5em; margin-top: 20px; border-bottom: 1px solid var(--primary-purple); padding-bottom: 5px;}
+        h3 { font-size: 1.2em; }
+        button, .button-link {
+            background-color: var(--primary-purple);
+            color: white;
+            border: none;
+            padding: 12px 20px;
+            font-size: 16px;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+            width: 100%;
+            margin-top: 10px;
+            text-align: center;
+            text-decoration: none;
+            display: inline-block;
+            box-sizing: border-box;
+        }
+        button:hover, .button-link:hover { background-color: var(--purple-hover); }
+        #generate-btn:disabled { background-color: #555; cursor: not-allowed; }
+        .station-item button { background-color: #c0392b; padding: 6px 10px; font-size: 12px; width: auto; margin-top: 0; }
+        .view-stats-btn { padding: 6px 10px; font-size: 12px; width: auto; margin-top: 5px; display: inline-block; background-color: #2980b9; }
+        input[type="number"], input[type="text"] {
+            background-color: var(--input-background);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            padding: 8px;
+            border-radius: 5px;
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .manual-add-section { background-color: #2a2a2a; padding: 15px; border-radius: 8px; margin-top: 15px; }
+        .manual-add-section input { width: calc(50% - 10px); margin-bottom: 10px; }
+        .modal { display: none; position: fixed; z-index: 1001; left: 0; top: 0; width: 100%; height: 100%; overflow: auto; background-color: rgba(0,0,0,0.6); align-items: center; justify-content: center; }
+        .modal-content { background-color: var(--panel-color); margin: auto; padding: 20px; border: 1px solid var(--border-color); width: 80%; max-width: 700px; border-radius: 10px; text-align: center; }
+        .close-btn { color: #aaa; float: right; font-size: 28px; font-weight: bold; cursor: pointer; }
+        #modal-prediction { font-size: 1.2em; margin-top: 15px; font-weight: bold; }
     </style>
 </head>
 <body>
 
 <div class="container">
     <div id="form-panel">
-        <h1>Pollution Model</h1>
-        <form action="/generate" method="post" id="data-form">
-            <h2>1. Wind Conditions</h2>
-            <label for="wind_speed">Wind Speed (km/h):</label>
-            <input type="number" id="wind_speed" name="wind_speed" value="10" required>
-            <br><br>
-            <label for="wind_direction">Wind Direction (degrees):</label>
-            <input type="number" id="wind_direction" name="wind_direction" value="270" required>
+        <h1>Pollution Analysis</h1>
+        <form action="/generate" method="post" id="generate-form">
 
-            <h2>2. AQI Stations</h2>
-            <p>Click on the map to add a station, or enter details manually below. You need at least 3 stations.</p>
-            <div id="station-list">
-                <!-- Station list will be populated here -->
-            </div>
+            <h2>1. AQI Stations</h2>
+            <p>Add stations by clicking the map or fetching live data.</p>
+            <button type="button" id="fetch-data-btn">Fetch Live Data for Map Area</button>
+            <div id="station-list"></div>
 
             <div class="manual-add-section">
                 <h3>Add Station Manually</h3>
@@ -50,93 +94,156 @@
                 <button type="button" id="manual-add-btn">Add Manual Station</button>
             </div>
 
+            <br>
+
+            <h2>2. Wind Conditions</h2>
+            <label for="wind_speed">Wind Speed (km/h):</label>
+            <input type="number" id="wind_speed" name="wind_speed" value="10" required>
             <br><br>
-            <hr>
+            <label for="wind_direction">Wind Direction (degrees):</label>
+            <input type="number" id="wind_direction" name="wind_direction" value="270" required>
+
+            <br><br>
+            <hr style="border-color: var(--border-color);">
 
             <button type="submit" id="generate-btn" disabled>Generate Pollution Map</button>
         </form>
+        <a href="/analysis" class="button-link">Go to Detailed ML Analysis</a>
     </div>
 
-    <div id="map-container">
-        <!-- The map will be initialized here by our script -->
+    <div id="map-container"></div>
+</div>
+
+<div id="graph-modal" class="modal">
+    <div class="modal-content">
+        <span class="close-btn">&times;</span>
+        <h3 id="modal-title">Station Analysis</h3>
+        <img id="graph-image" src="" alt="Sensor Statistics" style="width: 100%; display: none;">
+        <p id="modal-prediction"></p>
+        <div id="modal-loader" style="display: none;">Loading details...</div>
     </div>
 </div>
 
 <script>
     document.addEventListener('DOMContentLoaded', function() {
-        // --- MAP INITIALIZATION ---
         const map = L.map('map-container').setView([20.5937, 78.9629], 5);
         L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
             attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions">CARTO</a>'
         }).addTo(map);
 
-        // --- DOM ELEMENTS ---
         const stationListDiv = document.getElementById('station-list');
-        const generateButton = document.getElementById('generate-btn');
-        const form = document.getElementById('data-form');
+        const generateBtn = document.getElementById('generate-btn');
+        const generateForm = document.getElementById('generate-form');
         const manualAddBtn = document.getElementById('manual-add-btn');
+        const fetchDataBtn = document.getElementById('fetch-data-btn');
+        const modal = document.getElementById('graph-modal');
+        const modalImg = document.getElementById('graph-image');
+        const modalTitle = document.getElementById('modal-title');
+        const modalPrediction = document.getElementById('modal-prediction');
+        const modalLoader = document.getElementById('modal-loader');
+        const closeBtn = document.querySelector('.close-btn');
 
-        // --- STATE MANAGEMENT ---
         let stations = [];
-        let stationMarkers = [];
+        let stationCounter = 0;
 
-        // --- FUNCTIONS ---
-        function addStation(lat, lon, aqi, name) {
-            const newStation = { lat, lon, aqi, name };
-            stations.push(newStation);
+        function addStation(stationData) {
+            stationData.id = stationCounter++;
+            stations.push(stationData);
 
-            const marker = L.marker([lat, lon]).addTo(map)
-                .bindPopup(`<b>${name}</b><br>AQI: ${aqi}`).openPopup();
-            stationMarkers.push(marker);
+            const popupContent = `<b>${stationData.name}</b><br>AQI: ${stationData.aqi}<br>` +
+                                 `<button class="view-stats-btn" data-id="${stationData.id}">View Stats & Predict</button>`;
 
+            const marker = L.marker([stationData.lat, stationData.lon]).addTo(map).bindPopup(popupContent);
+            stationData.marker = marker;
             renderStationList();
         }
 
         function renderStationList() {
             stationListDiv.innerHTML = '';
-            form.querySelectorAll('input[type="hidden"]').forEach(input => input.remove());
+            generateForm.querySelectorAll('input[name^="station_"]').forEach(input => input.remove());
 
-            stations.forEach((station, index) => {
+            stations.forEach(station => {
                 const item = document.createElement('div');
                 item.className = 'station-item';
-                item.innerHTML = `
-                    <span><b>${station.name}:</b> AQI ${station.aqi}</span>
-                    <button type="button" data-index="${index}">Remove</button>
-                `;
+                item.innerHTML = `<span><b>${station.name}</b> (AQI: ${station.aqi})</span><button type="button" class="remove-btn" data-id="${station.id}">X</button>`;
                 stationListDiv.appendChild(item);
 
-                ['lat', 'lon', 'aqi', 'name'].forEach(key => {
-                    const input = document.createElement('input');
-                    input.type = 'hidden';
-                    input.name = `station_${key}[]`;
-                    input.value = station[key];
-                    form.appendChild(input);
-                });
+                for (const key in station) {
+                    if (key !== 'marker') {
+                        const input = document.createElement('input');
+                        input.type = 'hidden';
+                        input.name = `station_${key}[]`;
+                        input.value = station[key];
+                        generateForm.appendChild(input);
+                    }
+                }
             });
 
-            stationListDiv.querySelectorAll('.station-item button').forEach(button => {
-                button.addEventListener('click', function() {
-                    const indexToRemove = parseInt(this.getAttribute('data-index'));
-                    stations.splice(indexToRemove, 1);
-                    map.removeLayer(stationMarkers[indexToRemove]);
-                    stationMarkers.splice(indexToRemove, 1);
-                    renderStationList();
-                });
-            });
-
-            generateButton.disabled = stations.length < 3;
+            generateBtn.disabled = stations.length < 1;
         }
 
-        // --- EVENT LISTENERS ---
+        stationListDiv.addEventListener('click', function(e) {
+            if (e.target && e.target.classList.contains('remove-btn')) {
+                const stationId = parseInt(e.target.getAttribute('data-id'));
+                const indexToRemove = stations.findIndex(s => s.id === stationId);
+                if (indexToRemove > -1) {
+                    map.removeLayer(stations[indexToRemove].marker);
+                    stations.splice(indexToRemove, 1);
+                    renderStationList();
+                }
+            }
+        });
+
+        map.on('popupopen', function(e) {
+            const viewStatsBtn = e.popup._contentNode.querySelector('.view-stats-btn');
+            if (viewStatsBtn) {
+                viewStatsBtn.onclick = function() {
+                    const stationId = parseInt(this.getAttribute('data-id'));
+                    const stationData = stations.find(s => s.id === stationId);
+
+                    modalTitle.textContent = `Analyzing ${stationData.name}...`;
+                    modal.style.display = 'flex';
+                    modalLoader.style.display = 'block';
+                    modalImg.style.display = 'none';
+                    modalPrediction.textContent = '';
+
+                    fetch('/generate_graph_and_predict', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ uid: stationData.uid })
+                    })
+                    .then(response => response.json())
+                    .then(data => {
+                        modalLoader.style.display = 'none';
+                        if (data.error) {
+                            modalTitle.textContent = 'Error';
+                            modalPrediction.textContent = data.error;
+                            return;
+                        }
+
+                        modalTitle.textContent = `Analysis for ${data.station_name}`;
+                        modalPrediction.textContent = `Predicted Source: ${data.predicted_source}`;
+                        if (data.graph_path) {
+                            modalImg.src = data.graph_path + '?t=' + new Date().getTime();
+                            modalImg.style.display = 'block';
+                        }
+                    })
+                    .catch(err => {
+                        modalLoader.style.display = 'none';
+                        modalTitle.textContent = 'Error';
+                        modalPrediction.textContent = 'Failed to fetch analysis.';
+                    });
+                };
+            }
+        });
+
         map.on('click', function(e) {
             const aqi = prompt("Please enter the AQI value:", "150");
             if (aqi && !isNaN(aqi) && aqi > 0) {
-                const name = prompt("Enter a name for this station:", `Station ${stations.length + 1}`);
+                const name = prompt("Enter a name for this station:", `Manual Station ${stationCounter + 1}`);
                 if (name) {
-                    addStation(e.latlng.lat, e.latlng.lng, parseInt(aqi), name);
+                    addStation({lat: e.latlng.lat, lon: e.latlng.lng, aqi: parseInt(aqi), name: name, uid: `manual_${stationCounter}`});
                 }
-            } else if (aqi !== null) {
-                alert("Invalid AQI value.");
             }
         });
 
@@ -144,19 +251,56 @@
             const lat = parseFloat(document.getElementById('manual_lat').value);
             const lon = parseFloat(document.getElementById('manual_lon').value);
             const aqi = parseInt(document.getElementById('manual_aqi').value);
-            const name = document.getElementById('manual_name').value;
+            const name = document.getElementById('manual_name').value || `Manual Station ${stationCounter + 1}`;
 
-            if (name && !isNaN(lat) && !isNaN(lon) && !isNaN(aqi) && aqi > 0) {
-                addStation(lat, lon, aqi, name);
+            if (!isNaN(lat) && !isNaN(lon) && !isNaN(aqi) && aqi > 0) {
+                addStation({lat, lon, aqi, name, uid: `manual_${stationCounter}`});
                 ['manual_lat', 'manual_lon', 'manual_aqi', 'manual_name'].forEach(id => document.getElementById(id).value = '');
             } else {
                 alert("Please fill in all manual entry fields with valid data.");
             }
         });
 
-        // --- INITIAL RENDER ---
+        fetchDataBtn.addEventListener('click', function() {
+            const bounds = map.getBounds();
+            fetchDataBtn.textContent = "Fetching...";
+            fetchDataBtn.disabled = true;
+
+            fetch('/fetch_live_data', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(bounds)
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.error) {
+                    alert('Error fetching data: ' + data.error);
+                    return;
+                }
+                data.forEach(station => {
+                    // Avoid adding duplicate stations
+                    if (!stations.some(s => s.uid === station.uid)) {
+                        addStation(station);
+                    }
+                });
+                if (data.length === 0) {
+                    alert("No new stations found in this area.");
+                }
+            })
+            .finally(() => {
+                fetchDataBtn.textContent = "Fetch Live Data for Map Area";
+                fetchDataBtn.disabled = false;
+            });
+        });
+
+        closeBtn.onclick = () => { modal.style.display = 'none'; };
+        window.onclick = (event) => {
+            if (event.target == modal) {
+                modal.style.display = 'none';
+            }
+        };
+
         renderStationList();
-        console.log("Map interactivity initialized directly via Leaflet.");
     });
 </script>
 

@@ -104,6 +104,21 @@ def get_dispersion_coeffs(stability_class, x):
     sigma_z = 0.06 * x * (1 + 0.0015 * x)**-0.5
     return sigma_y, sigma_z
 
+def get_plume_color(aqi):
+    """Determines plume color based on AQI value."""
+    if aqi <= 50:
+        return 'green'
+    elif aqi <= 100:
+        return 'yellow'
+    elif aqi <= 150:
+        return 'orange'
+    elif aqi <= 200:
+        return 'red'
+    elif aqi <= 300:
+        return 'purple'
+    else:
+        return 'maroon'
+
 # --- MAP GENERATION ---
 def create_map_from_data(aqi_data, wind_speed_kmh, wind_direction_deg):
     if not aqi_data:
@@ -129,28 +144,28 @@ def create_map_from_data(aqi_data, wind_speed_kmh, wind_direction_deg):
 
 def add_gaussian_plumes(m, aqi_data, wind_speed_kmh, wind_direction_deg):
     """
-    Generates and adds a continuous, trapezoidal Gaussian plume to the map.
-    This provides a more realistic visualization of pollutant dispersion.
+    Generates and adds a continuous, trapezoidal Gaussian plume to the map,
+    with color based on the source station's AQI.
     """
     if wind_speed_kmh == 0: return
 
     for data in aqi_data:
         if data.get('aqi') == "-": continue
         
+        aqi = int(data['aqi'])
+        plume_color = get_plume_color(aqi)
+        
         start_lat, start_lon = float(data["lat"]), float(data["lon"])
         plume_bearing = wind_direction_deg
         
-        # Define the segments of the plume
         distances_km = np.arange(0, 15.5, 0.5)
-        
-        # Calculate the points for the left and right edges of the plume
         plume_points_left = []
         plume_points_right = []
 
         for dist in distances_km:
-            x = dist * 1000  # Convert distance to meters
+            x = dist * 1000
             sigma_y, _ = get_dispersion_coeffs('D', x)
-            plume_half_width_km = (2.15 * sigma_y) / 1000  # 2.15*sigma_y covers ~95% of the plume
+            plume_half_width_km = (2.15 * sigma_y) / 1000
 
             center_lat, center_lon = calculate_destination(start_lat, start_lon, plume_bearing, dist)
             
@@ -163,9 +178,7 @@ def add_gaussian_plumes(m, aqi_data, wind_speed_kmh, wind_direction_deg):
             plume_points_left.append(left_point)
             plume_points_right.append(right_point)
 
-        # Create trapezoidal segments
         for i in range(len(plume_points_left) - 1):
-            # Define the 4 corners of the trapezoid for this segment
             segment_coords = [
                 plume_points_left[i],
                 plume_points_right[i],
@@ -173,15 +186,14 @@ def add_gaussian_plumes(m, aqi_data, wind_speed_kmh, wind_direction_deg):
                 plume_points_left[i+1]
             ]
             
-            # The further from the source, the lower the opacity
             opacity = 0.4 * (1 - (i / len(plume_points_left)))
             
             folium.Polygon(
                 locations=segment_coords,
-                color='purple',
+                color=plume_color,
                 weight=0,
                 fill=True,
-                fill_color='purple',
+                fill_color=plume_color,
                 fill_opacity=opacity
             ).add_to(m)
 
@@ -192,7 +204,6 @@ def map_page():
 
 @app.route('/analysis')
 def analysis_page():
-    # This logic is for the separate analysis page, it's okay for it to be slower.
     map_bounds_url = f"https://api.waqi.info/map/bounds/?latlng=8.4,68.7,37.6,97.4&token={AQI_API_KEY}"
     try:
         response = requests.get(map_bounds_url, timeout=10)
@@ -206,10 +217,6 @@ def analysis_page():
 
 @app.route('/fetch_live_data', methods=['POST'])
 def fetch_live_data():
-    """
-    This is the corrected, fast-loading route.
-    It only gets the list of stations, not their detailed data.
-    """
     bounds = request.get_json()
     lat1, lon1, lat2, lon2 = bounds['_southWest']['lat'], bounds['_southWest']['lng'], bounds['_northEast']['lat'], bounds['_northEast']['lng']
     map_bounds_url = f"https://api.waqi.info/map/bounds/?latlng={lat1},{lon1},{lat2},{lon2}&token={AQI_API_KEY}"
@@ -242,7 +249,7 @@ def generate_map():
         
         form_data = request.form.to_dict(flat=False)
         station_keys = [key for key in form_data if key.startswith('station_')]
-        num_stations = len(form_data.get('station_uid[]', [])) # Use a reliable field
+        num_stations = len(form_data.get('station_uid[]', []))
         
         aqi_data = []
         for i in range(num_stations):
@@ -264,10 +271,6 @@ def generate_map():
 
 @app.route('/generate_graph_and_predict', methods=['POST'])
 def generate_graph_and_predict():
-    """
-    New endpoint that gets full data for ONE station, then generates a graph
-    and runs a prediction. This is called when a user clicks "View Stats".
-    """
     data = request.get_json()
     station_id = data.get('uid')
     if not station_id:
@@ -285,7 +288,6 @@ def generate_graph_and_predict():
 
 @app.route('/analyze_station', methods=['POST'])
 def analyze_station():
-    """Endpoint for the separate analysis page."""
     station_id = request.form.get('station_id')
     if not station_id:
         return jsonify({"error": "No station ID provided."}), 400
