@@ -1,0 +1,268 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>AQI Cause Analysis</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --background-color: #2c2c2c;
+            --panel-color: #383838;
+            --text-color: #f0f0f0;
+            --primary-purple: #8a2be2;
+            --purple-hover: #9932cc;
+            --input-background: #4a4a4a;
+            --border-color: #555;
+            --success-color: #28a745;
+            --error-color: #dc3545;
+        }
+
+        body {
+            font-family: 'Open Sans', sans-serif;
+            background-color: var(--background-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+        }
+
+        .container {
+            width: 100%;
+            max-width: 900px;
+            background-color: var(--panel-color);
+            padding: 30px;
+            border-radius: 10px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.5);
+        }
+
+        h1 {
+            text-align: center;
+            font-size: 2.5em;
+            font-weight: 700;
+            color: var(--primary-purple);
+            margin-bottom: 30px;
+        }
+
+        .selection-area {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            margin-bottom: 30px;
+        }
+
+        #station-select {
+            flex-grow: 1;
+            padding: 12px;
+            font-size: 1em;
+            background-color: var(--input-background);
+            color: var(--text-color);
+            border: 1px solid var(--border-color);
+            border-radius: 5px;
+        }
+
+        #analyze-btn {
+            padding: 12px 25px;
+            font-size: 1em;
+            font-weight: 600;
+            background-color: var(--primary-purple);
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            transition: background-color 0.3s;
+        }
+
+        #analyze-btn:hover {
+            background-color: var(--purple-hover);
+        }
+
+        #analyze-btn:disabled {
+            background-color: #555;
+            cursor: not-allowed;
+        }
+
+        .loader {
+            display: none;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .analysis-result {
+            display: none;
+            margin-top: 20px;
+        }
+
+        .result-header {
+            text-align: center;
+            margin-bottom: 20px;
+        }
+
+        #station-title {
+            font-size: 1.8em;
+            font-weight: 600;
+            margin: 0;
+        }
+
+        #overall-aqi {
+            font-size: 1.2em;
+        }
+
+        #graph-container img {
+            width: 100%;
+            max-width: 100%;
+            border-radius: 5px;
+            background-color: var(--panel-color);
+        }
+
+        .prediction-container {
+            text-align: center;
+            margin-top: 20px;
+            padding: 20px;
+            background-color: var(--input-background);
+            border-radius: 8px;
+        }
+
+        #prediction-text {
+            font-size: 1.5em;
+            margin: 0;
+            font-weight: 600;
+        }
+
+        #prediction-text span {
+            color: var(--success-color);
+            text-transform: uppercase;
+        }
+
+        .error-message {
+            display: none;
+            text-align: center;
+            color: var(--error-color);
+            font-size: 1.1em;
+            margin-top: 20px;
+        }
+
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>AQI Source Analysis</h1>
+
+    <div class="selection-area">
+        <select id="station-select">
+            <option value="">-- Select an AQI Station --</option>
+            {% for station in stations %}
+                <option value="{{ station.uid }}">{{ station.station.name }}</option>
+            {% endfor %}
+        </select>
+        <button id="analyze-btn">Analyze</button>
+    </div>
+
+    <div class="loader">
+        <p>Analyzing Station Data...</p>
+    </div>
+
+    <div class="error-message" id="error-container"></div>
+
+    <div class="analysis-result" id="result-container">
+        <div class="result-header">
+            <h2 id="station-title"></h2>
+            <p id="overall-aqi"></p>
+        </div>
+
+        <div id="graph-container">
+            <img id="graph-image" src="" alt="AQI Sub-Index Graph">
+        </div>
+
+        <div class="prediction-container">
+            <p id="prediction-text">Predicted Primary Source: <span></span></p>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    const select = document.getElementById('station-select');
+    const analyzeBtn = document.getElementById('analyze-btn');
+    const loader = document.querySelector('.loader');
+    const resultContainer = document.getElementById('result-container');
+    const errorContainer = document.getElementById('error-container');
+
+    analyzeBtn.addEventListener('click', function() {
+        const stationId = select.value;
+        if (!stationId) {
+            showError("Please select a station first.");
+            return;
+        }
+
+        // Reset UI
+        hideError();
+        resultContainer.style.display = 'none';
+        loader.style.display = 'block';
+        analyzeBtn.disabled = true;
+
+        const formData = new FormData();
+        formData.append('station_id', stationId);
+
+        fetch('/analyze_station', {
+            method: 'POST',
+            body: formData
+        })
+        .then(response => {
+            if (!response.ok) {
+                // Try to get error message from JSON body
+                return response.json().then(err => { throw new Error(err.error || `HTTP error! Status: ${response.status}`) });
+            }
+            return response.json();
+        })
+        .then(data => {
+            if (data.error) {
+                throw new Error(data.error);
+            }
+            displayResults(data);
+        })
+        .catch(error => {
+            showError(error.message);
+        })
+        .finally(() => {
+            loader.style.display = 'none';
+            analyzeBtn.disabled = false;
+        });
+    });
+
+    function displayResults(data) {
+        document.getElementById('station-title').textContent = data.station_name;
+        document.getElementById('overall-aqi').textContent = `Overall AQI: ${data.overall_aqi}`;
+
+        const graphImg = document.getElementById('graph-image');
+        if (data.graph_path) {
+            // Append a timestamp to prevent browser caching
+            graphImg.src = data.graph_path + '?t=' + new Date().getTime();
+            graphImg.style.display = 'block';
+        } else {
+            graphImg.style.display = 'none';
+        }
+
+        document.querySelector('#prediction-text span').textContent = data.predicted_source;
+
+        resultContainer.style.display = 'block';
+    }
+
+    function showError(message) {
+        errorContainer.textContent = `Error: ${message}`;
+        errorContainer.style.display = 'block';
+    }
+
+    function hideError() {
+        errorContainer.style.display = 'none';
+    }
+});
+</script>
+
+</body>
+</html>
