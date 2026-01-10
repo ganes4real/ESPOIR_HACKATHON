@@ -79,17 +79,10 @@
     <div id="form-panel">
         <h1>Pollution Analysis</h1>
         <form action="/generate" method="post" id="generate-form">
-            <h2>1. Wind Conditions</h2>
-            <label for="wind_speed">Wind Speed (km/h):</label>
-            <input type="number" id="wind_speed" name="wind_speed" value="10" required>
-            <br><br>
-            <label for="wind_direction">Wind Direction (degrees):</label>
-            <input type="number" id="wind_direction" name="wind_direction" value="270" required>
 
-            <h2>2. AQI Stations</h2>
+            <h2>1. AQI Stations</h2>
             <p>Add stations by clicking the map or fetching live data.</p>
             <button type="button" id="fetch-data-btn">Fetch Live Data for Map Area</button>
-
             <div id="station-list"></div>
 
             <div class="manual-add-section">
@@ -100,6 +93,15 @@
                 <input type="number" id="manual_lon" placeholder="Longitude" step="any"><br>
                 <button type="button" id="manual-add-btn">Add Manual Station</button>
             </div>
+
+            <br>
+
+            <h2>2. Wind Conditions</h2>
+            <label for="wind_speed">Wind Speed (km/h):</label>
+            <input type="number" id="wind_speed" name="wind_speed" value="10" required>
+            <br><br>
+            <label for="wind_direction">Wind Direction (degrees):</label>
+            <input type="number" id="wind_direction" name="wind_direction" value="270" required>
 
             <br><br>
             <hr style="border-color: var(--border-color);">
