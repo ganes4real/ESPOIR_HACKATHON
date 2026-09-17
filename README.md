@@ -1,17 +1,5 @@
-# Equation-Escape-Hackathon
-A 15-hour coding marathon bringing together developers, designers, and innovators to create exciting, fun, and original projects. 
-
 
 # POLLUTION ANALYSIS WITH ML AND GAUSSIAN PLUME MODEL
-
-## Basic Details
-
-**Team Name:** ASGAN
-
-### Team Members
-- **Team Lead:** R M Ganesh - TKM College of Engineering
-- **Member 2:** Anusree A - TKM College of Engineering
-- **Member 3:** Swaroop S - TKM College of Engineering
 
 ## Project Description
 This project is a web-based tool for real-time air quality monitoring. It fetches live data from official WAQI stations, displays it on an interactive map, and provides tools for deeper analysis and source identification.
